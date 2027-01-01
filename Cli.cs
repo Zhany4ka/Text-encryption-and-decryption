@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace ConsoleApplication;
 
@@ -57,13 +58,30 @@ internal static class Cli
                 var salt = payload.AsSpan(header.SaltOffset, CipherFormat.SaltSize);
                 var nonce = payload.AsSpan(
                     header.SaltOffset + CipherFormat.SaltSize, CipherFormat.NonceSize);
-                var report = new StringBuilder()
-                    .Append("version: ").Append(header.Version).Append('\n')
-                    .Append("iterations: ").Append(header.Iterations).Append('\n')
-                    .Append("salt: ").Append(Convert.ToHexString(salt).ToLowerInvariant()).Append('\n')
-                    .Append("nonce: ").Append(Convert.ToHexString(nonce).ToLowerInvariant()).Append('\n')
-                    .Append("ciphertext-bytes: ").Append(header.CiphertextLength(payload.Length)).Append('\n')
-                    .ToString();
+                var saltHex = Convert.ToHexString(salt).ToLowerInvariant();
+                var nonceHex = Convert.ToHexString(nonce).ToLowerInvariant();
+                string report;
+                if (options.Json)
+                {
+                    report = JsonSerializer.Serialize(new
+                    {
+                        version = header.Version,
+                        iterations = header.Iterations,
+                        salt = saltHex,
+                        nonce = nonceHex,
+                        ciphertextBytes = header.CiphertextLength(payload.Length),
+                    }) + "\n";
+                }
+                else
+                {
+                    report = new StringBuilder()
+                        .Append("version: ").Append(header.Version).Append('\n')
+                        .Append("iterations: ").Append(header.Iterations).Append('\n')
+                        .Append("salt: ").Append(saltHex).Append('\n')
+                        .Append("nonce: ").Append(nonceHex).Append('\n')
+                        .Append("ciphertext-bytes: ").Append(header.CiphertextLength(payload.Length)).Append('\n')
+                        .ToString();
+                }
                 WriteOutput(options.OutputPath, output, report);
                 return 0;
             }

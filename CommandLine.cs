@@ -20,6 +20,7 @@ internal sealed class CliOptions
     internal string? OutputPath { get; set; }
     internal string? PasswordFile { get; set; }
     internal bool Wrap { get; set; }
+    internal bool Json { get; set; }
     internal byte FormatVersion { get; set; } = CipherFormat.CurrentVersion;
     internal int Iterations { get; set; } = CipherFormat.DefaultIterations;
 }
@@ -43,6 +44,7 @@ internal static class CommandLine
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
         "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
         "      --wrap         Wrap encrypted Base64 output at 76 characters (encrypt only).\n" +
+        "      --json         Emit the inspect report as JSON (inspect only).\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
 
@@ -106,6 +108,11 @@ internal static class CommandLine
                 case "--wrap":
                     options.Wrap = true;
                     break;
+                case "--json":
+                    if (options.Json)
+                        throw new UsageException("Option '--json' was specified more than once.");
+                    options.Json = true;
+                    break;
                 default:
                     throw new UsageException($"Unknown option '{args[index]}'.");
             }
@@ -120,6 +127,8 @@ internal static class CommandLine
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is only supported by the encrypt command.");
         }
+        if ((command is Command.Encrypt or Command.Decrypt) && options.Json)
+            throw new UsageException("Option '--json' is only supported by the inspect command.");
         if (command == Command.Inspect)
         {
             if (formatSpecified)

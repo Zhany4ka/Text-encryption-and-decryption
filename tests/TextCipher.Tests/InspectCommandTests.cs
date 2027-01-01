@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace ConsoleApplication.Tests;
 
 public sealed class InspectCommandTests : IDisposable
@@ -154,6 +156,85 @@ public sealed class InspectCommandTests : IDisposable
         Assert.Contains("version: 2", report, StringComparison.Ordinal);
         Assert.Contains("iterations: 100000", report, StringComparison.Ordinal);
         Assert.Contains("ciphertext-bytes: 9", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InspectJsonProducesMachineReadableHeader()
+    {
+        var salt = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+        var nonce = Convert.FromHexString("101112131415161718191A1B");
+        var payload = TextCipher.BuildPayload("Привет"u8, Password,
+            CipherFormat.Version2, 100_000, salt, nonce);
+        var message = Convert.ToBase64String(payload);
+
+        var result = Run(new[] { "inspect", "--json" }, message,
+            _ => throw new InvalidOperationException("no password expected"));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("", result.Error);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(2, root.GetProperty("version").GetInt32());
+        Assert.Equal(100_000, root.GetProperty("iterations").GetInt32());
+        Assert.Equal("000102030405060708090a0b0c0d0e0f", root.GetProperty("salt").GetString());
+        Assert.Equal("101112131415161718191a1b", root.GetProperty("nonce").GetString());
+        Assert.Equal(12, root.GetProperty("ciphertextBytes").GetInt32());
+    }
+
+    [Fact]
+    public void InspectJsonForVersion1ReportsTheFixedCost()
+    {
+        var message = TextCipher.EncryptWithParameters("Hello", Password,
+            new byte[CipherFormat.SaltSize], new byte[CipherFormat.NonceSize]);
+
+        var result = Run(new[] { "inspect", "--json" }, message);
+
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal(1, document.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal(600_000, document.RootElement.GetProperty("iterations").GetInt32());
+        Assert.Equal(5, document.RootElement.GetProperty("ciphertextBytes").GetInt32());
+    }
+
+    [Fact]
+    public void InspectJsonCanBeWrittenToAFile()
+    {
+        var target = Path.Combine(_directory, "report.json");
+        var message = TextCipher.EncryptWithOptions(
+            "Hello", Password, CipherFormat.Version2, 100_000);
+
+        var result = Run(new[] { "inspect", "--json", "--output", target }, message);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("", result.Output);
+        using var document = JsonDocument.Parse(File.ReadAllText(target));
+        Assert.Equal(2, document.RootElement.GetProperty("version").GetInt32());
+    }
+
+    [Fact]
+    public void InspectRejectsDuplicateJsonOption()
+    {
+        var result = Run(new[] { "inspect", "--json", "--json" }, "AAAA");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--json", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EncryptRejectsTheJsonOption()
+    {
+        var result = Run(new[] { "encrypt", "--json" }, "HELLO");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--json", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DecryptRejectsTheJsonOption()
+    {
+        var result = Run(new[] { "decrypt", "--json" }, "AAAA");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--json", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
