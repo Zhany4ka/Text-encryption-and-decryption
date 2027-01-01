@@ -47,6 +47,38 @@ internal static class Cli
             return 0;
         }
 
+        if (options.Command == Command.Inspect)
+        {
+            try
+            {
+                var encoded = ReadInput(options.InputPath, input);
+                var payload = Convert.FromBase64String(encoded);
+                var header = CipherHeader.Parse(payload);
+                var salt = payload.AsSpan(header.SaltOffset, CipherFormat.SaltSize);
+                var nonce = payload.AsSpan(
+                    header.SaltOffset + CipherFormat.SaltSize, CipherFormat.NonceSize);
+                var report = new StringBuilder()
+                    .Append("version: ").Append(header.Version).Append('\n')
+                    .Append("iterations: ").Append(header.Iterations).Append('\n')
+                    .Append("salt: ").Append(Convert.ToHexString(salt).ToLowerInvariant()).Append('\n')
+                    .Append("nonce: ").Append(Convert.ToHexString(nonce).ToLowerInvariant()).Append('\n')
+                    .Append("ciphertext-bytes: ").Append(header.CiphertextLength(payload.Length)).Append('\n')
+                    .ToString();
+                WriteOutput(options.OutputPath, output, report);
+                return 0;
+            }
+            catch (Exception exception) when (exception is FormatException or ArgumentException)
+            {
+                error.WriteLine("Inspect failed. Check the encrypted input.");
+                return 1;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                error.WriteLine($"I/O error: {exception.Message}");
+                return 1;
+            }
+        }
+
         string? password;
         if (options.PasswordFile is not null)
         {

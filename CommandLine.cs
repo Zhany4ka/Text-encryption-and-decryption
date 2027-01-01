@@ -10,6 +10,7 @@ internal enum Command
     Decrypt,
     Help,
     Version,
+    Inspect,
 }
 
 internal sealed class CliOptions
@@ -31,6 +32,7 @@ internal static class CommandLine
         "Commands:\n" +
         "  encrypt          Encrypt UTF-8 text read from standard input or --input.\n" +
         "  decrypt          Decrypt a Base64 message read from standard input or --input.\n" +
+        "  inspect          Print the header of an encrypted message without the passphrase.\n" +
         "  --help, -h       Show this help.\n" +
         "  --version        Show the program version.\n" +
         "\n" +
@@ -53,6 +55,7 @@ internal static class CommandLine
         {
             "encrypt" => Command.Encrypt,
             "decrypt" => Command.Decrypt,
+            "inspect" => Command.Inspect,
             "--help" or "-h" or "help" => Command.Help,
             "--version" => Command.Version,
             _ => throw new UsageException($"Unknown command '{args[0]}'."),
@@ -116,6 +119,17 @@ internal static class CommandLine
                 throw new UsageException("Option '--iterations' is only supported by the encrypt command.");
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is only supported by the encrypt command.");
+        }
+        if (command == Command.Inspect)
+        {
+            if (formatSpecified)
+                throw new UsageException("Option '--format' is not supported by the inspect command.");
+            if (iterationsSpecified)
+                throw new UsageException("Option '--iterations' is not supported by the inspect command.");
+            if (options.PasswordFile is not null)
+                throw new UsageException("Option '--password-file' is not supported by the inspect command.");
+            if (options.Wrap)
+                throw new UsageException("Option '--wrap' is not supported by the inspect command.");
         }
         if (options.FormatVersion == CipherFormat.Version1 && iterationsSpecified)
             throw new UsageException("Option '--iterations' cannot be used with format version 1.");
