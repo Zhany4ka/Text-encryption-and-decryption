@@ -47,11 +47,38 @@ internal static class Cli
             return 0;
         }
 
-        var password = getEnvironmentVariable(PasswordVariable);
-        if (string.IsNullOrEmpty(password))
+        string? password;
+        if (options.PasswordFile is not null)
         {
-            error.WriteLine($"Set {PasswordVariable} before running the command.");
-            return 2;
+            try
+            {
+                password = ReadPassphraseFile(options.PasswordFile);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                error.WriteLine($"I/O error: {exception.Message}");
+                return 1;
+            }
+            catch (DecoderFallbackException)
+            {
+                error.WriteLine("Passphrase file is not valid UTF-8.");
+                return 1;
+            }
+            if (password.Length == 0)
+            {
+                error.WriteLine("Passphrase file is empty.");
+                return 2;
+            }
+        }
+        else
+        {
+            password = getEnvironmentVariable(PasswordVariable);
+            if (string.IsNullOrEmpty(password))
+            {
+                error.WriteLine(
+                    $"Set {PasswordVariable} or pass --password-file before running the command.");
+                return 2;
+            }
         }
 
         var decrypting = options.Command == Command.Decrypt;
@@ -87,6 +114,16 @@ internal static class Cli
 
         var bytes = File.ReadAllBytes(inputPath);
         return Utf8.GetString(bytes);
+    }
+
+    internal static string ReadPassphraseFile(string path)
+    {
+        var text = Utf8.GetString(File.ReadAllBytes(path));
+        if (text.EndsWith("\r\n", StringComparison.Ordinal))
+            return text[..^2];
+        if (text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal))
+            return text[..^1];
+        return text;
     }
 
     private static void WriteOutput(string? outputPath, TextWriter standardOutput, string text)

@@ -17,6 +17,7 @@ internal sealed class CliOptions
     internal Command Command { get; init; }
     internal string? InputPath { get; set; }
     internal string? OutputPath { get; set; }
+    internal string? PasswordFile { get; set; }
     internal byte FormatVersion { get; set; } = CipherFormat.CurrentVersion;
     internal int Iterations { get; set; } = CipherFormat.DefaultIterations;
 }
@@ -37,6 +38,7 @@ internal static class CommandLine
         "  -o, --output PATH  Write the result to PATH (\"-\" for standard output; default).\n" +
         "  -f, --format VER   Format version for encrypt: 1 or 2 (default: 2).\n" +
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
+        "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
 
@@ -90,6 +92,11 @@ internal static class CommandLine
                     iterationsSpecified = true;
                     options.Iterations = ParseIterations(
                         ReadOptionValue(args, ref index, "--iterations"));
+                    break;
+                case "--password-file":
+                    if (options.PasswordFile is not null)
+                        throw new UsageException("Option '--password-file' was specified more than once.");
+                    options.PasswordFile = ReadOptionValue(args, ref index, "--password-file");
                     break;
                 default:
                     throw new UsageException($"Unknown option '{args[index]}'.");
