@@ -50,7 +50,8 @@ internal static class CommandLine
         "      --wrap-width N Wrap width for --wrap, 16-128 (default: 76; requires --wrap).\n" +
         "      --json         Emit a JSON report (inspect and verify only).\n" +
         "\n" +
-        "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
+        "Set TEXT_CIPHER_PASSWORD, set TEXT_CIPHER_PASSWORD_FILE to a file path, or pass\n" +
+        "--password-file before running encrypt, decrypt, or verify.";
 
     internal static CliOptions Parse(string[] args)
     {

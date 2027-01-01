@@ -14,6 +14,7 @@ namespace ConsoleApplication;
 internal static class Cli
 {
     internal const string PasswordVariable = "TEXT_CIPHER_PASSWORD";
+    internal const string PasswordFileVariable = "TEXT_CIPHER_PASSWORD_FILE";
     internal const int WrapWidth = 76;
     internal const int MinWrapWidth = 16;
     internal const int MaxWrapWidth = 128;
@@ -54,38 +55,27 @@ internal static class Cli
         if (options.Command == Command.Inspect)
             return RunInspect(options, input, output, error);
 
-        string? password;
+        string? password = getEnvironmentVariable(PasswordVariable);
         if (options.PasswordFile is not null)
         {
-            try
-            {
-                password = ReadPassphraseFile(options.PasswordFile);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                error.WriteLine($"I/O error: cannot read passphrase file: {exception.Message}");
-                return 1;
-            }
-            catch (DecoderFallbackException)
-            {
-                error.WriteLine("Passphrase file is not valid UTF-8.");
-                return 1;
-            }
-            if (password.Length == 0)
-            {
-                error.WriteLine("Passphrase file is empty.");
-                return 2;
-            }
+            var fileResult = ReadPasswordFile(options.PasswordFile, error, out var fromFile);
+            if (fileResult != 0)
+                return fileResult;
+            password = fromFile;
         }
-        else
+        else if (string.IsNullOrEmpty(password))
         {
-            password = getEnvironmentVariable(PasswordVariable);
-            if (string.IsNullOrEmpty(password))
+            var passwordFileFromEnvironment = getEnvironmentVariable(PasswordFileVariable);
+            if (string.IsNullOrEmpty(passwordFileFromEnvironment))
             {
                 error.WriteLine(
-                    $"Set {PasswordVariable} or pass --password-file before running the command.");
+                    $"Set {PasswordVariable}, {PasswordFileVariable}, or pass --password-file before running the command.");
                 return 2;
             }
+            var fileResult = ReadPasswordFile(passwordFileFromEnvironment, error, out var fromFile);
+            if (fileResult != 0)
+                return fileResult;
+            password = fromFile;
         }
 
         if (options.Command == Command.Verify)
@@ -313,5 +303,31 @@ internal static class Cli
         return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
             ? bytes.AsSpan(3)
             : bytes.AsSpan();
+    }
+
+    private static int ReadPasswordFile(string path, TextWriter error, out string password)
+    {
+        try
+        {
+            password = ReadPassphraseFile(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"I/O error: cannot read passphrase file: {exception.Message}");
+            password = string.Empty;
+            return 1;
+        }
+        catch (DecoderFallbackException)
+        {
+            error.WriteLine("Passphrase file is not valid UTF-8.");
+            password = string.Empty;
+            return 1;
+        }
+        if (password.Length == 0)
+        {
+            error.WriteLine("Passphrase file is empty.");
+            return 2;
+        }
+        return 0;
     }
 }
