@@ -1,3 +1,15 @@
 bin/
 obj/
 out/
+
+# Test and coverage output
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# IDE user state
+.vs/
+*.user
+*.suo
