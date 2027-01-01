@@ -137,4 +137,57 @@ public class CliTests
         Assert.Equal("", result.Output);
         Assert.Contains("Encryption failed", result.Error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EncryptingEmptyStandardInputProducesAValidEmptyMessage()
+    {
+        var encrypted = Run(new[] { "encrypt", "--iterations", "100000" }, "");
+
+        Assert.Equal(0, encrypted.ExitCode);
+        Assert.Equal("", encrypted.Error);
+        Assert.NotEqual("", encrypted.Output);
+        var decrypted = Run(new[] { "decrypt" }, encrypted.Output);
+        Assert.Equal(0, decrypted.ExitCode);
+        Assert.Equal("", decrypted.Output);
+        Assert.Equal("", decrypted.Error);
+    }
+
+    [Fact]
+    public void WhitespaceOnlyStandardInputIsEncryptedAsPlaintext()
+    {
+        var current = Run(new[] { "encrypt", "--iterations", "100000" }, "  \n\t");
+
+        Assert.Equal(0, current.ExitCode);
+        Assert.Equal("  \n\t", Run(new[] { "decrypt" }, current.Output).Output);
+    }
+
+    [Fact]
+    public void DecryptingEmptyStandardInputFails()
+    {
+        var result = Run(new[] { "decrypt" }, "");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("", result.Output);
+        Assert.Contains("Decryption failed", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VerifyingEmptyStandardInputFails()
+    {
+        var result = Run(new[] { "verify" }, "");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("", result.Output);
+        Assert.Contains("Verification failed", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InspectingEmptyStandardInputFails()
+    {
+        var result = Run(new[] { "inspect" }, "");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal("", result.Output);
+        Assert.Contains("Inspect failed", result.Error, StringComparison.Ordinal);
+    }
 }
