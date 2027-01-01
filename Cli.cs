@@ -14,6 +14,7 @@ namespace ConsoleApplication;
 internal static class Cli
 {
     internal const string PasswordVariable = "TEXT_CIPHER_PASSWORD";
+    internal const int WrapWidth = 76;
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
@@ -49,53 +50,7 @@ internal static class Cli
         }
 
         if (options.Command == Command.Inspect)
-        {
-            try
-            {
-                var encoded = ReadInput(options.InputPath, input);
-                var payload = Convert.FromBase64String(encoded);
-                var header = CipherHeader.Parse(payload);
-                var salt = payload.AsSpan(header.SaltOffset, CipherFormat.SaltSize);
-                var nonce = payload.AsSpan(
-                    header.SaltOffset + CipherFormat.SaltSize, CipherFormat.NonceSize);
-                var saltHex = Convert.ToHexString(salt).ToLowerInvariant();
-                var nonceHex = Convert.ToHexString(nonce).ToLowerInvariant();
-                string report;
-                if (options.Json)
-                {
-                    report = JsonSerializer.Serialize(new
-                    {
-                        version = header.Version,
-                        iterations = header.Iterations,
-                        salt = saltHex,
-                        nonce = nonceHex,
-                        ciphertextBytes = header.CiphertextLength(payload.Length),
-                    }) + "\n";
-                }
-                else
-                {
-                    report = new StringBuilder()
-                        .Append("version: ").Append(header.Version).Append('\n')
-                        .Append("iterations: ").Append(header.Iterations).Append('\n')
-                        .Append("salt: ").Append(saltHex).Append('\n')
-                        .Append("nonce: ").Append(nonceHex).Append('\n')
-                        .Append("ciphertext-bytes: ").Append(header.CiphertextLength(payload.Length)).Append('\n')
-                        .ToString();
-                }
-                WriteOutput(options.OutputPath, output, report);
-                return 0;
-            }
-            catch (Exception exception) when (exception is FormatException or ArgumentException)
-            {
-                error.WriteLine("Inspect failed. Check the encrypted input.");
-                return 1;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                error.WriteLine($"I/O error: {exception.Message}");
-                return 1;
-            }
-        }
+            return RunInspect(options, input, output, error);
 
         string? password;
         if (options.PasswordFile is not null)
@@ -106,7 +61,7 @@ internal static class Cli
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                error.WriteLine($"I/O error: {exception.Message}");
+                error.WriteLine($"I/O error: cannot read passphrase file: {exception.Message}");
                 return 1;
             }
             catch (DecoderFallbackException)
@@ -132,52 +87,25 @@ internal static class Cli
         }
 
         if (options.Command == Command.Verify)
-        {
-            try
-            {
-                var encoded = ReadInput(options.InputPath, input);
-                var version = TextCipher.Verify(encoded, password);
-                var report = options.Json
-                    ? JsonSerializer.Serialize(new
-                    {
-                        command = "verify",
-                        valid = true,
-                        version,
-                    }) + "\n"
-                    : "OK\n";
-                WriteOutput(options.OutputPath, output, report);
-                return 0;
-            }
-            catch (Exception exception) when (
-                exception is CryptographicException or FormatException or ArgumentException)
-            {
-                error.WriteLine("Verification failed. Check the password and encrypted input.");
-                return 1;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                error.WriteLine($"I/O error: {exception.Message}");
-                return 1;
-            }
-        }
+            return RunVerify(options, password, input, output, error);
 
         var decrypting = options.Command == Command.Decrypt;
+        if (!TryReadInput(options.InputPath, input, error,
+                decrypting
+                    ? "Decryption failed. Check the password and encrypted input."
+                    : "Encryption failed. Check the UTF-8 input.",
+                out var text))
+            return 1;
+
+        string result;
         try
         {
-            var text = ReadInput(options.InputPath, input);
-            var result = decrypting
+            result = decrypting
                 ? TextCipher.Decrypt(text, password)
                 : FormatEncrypted(
                     TextCipher.EncryptWithOptions(
                         text, password, options.FormatVersion, options.Iterations),
                     options.Wrap);
-            WriteOutput(options.OutputPath, output, result);
-            return 0;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            error.WriteLine($"I/O error: {exception.Message}");
-            return 1;
         }
         catch (Exception exception) when (
             exception is CryptographicException or FormatException or ArgumentException)
@@ -186,6 +114,116 @@ internal static class Cli
                 ? "Decryption failed. Check the password and encrypted input."
                 : "Encryption failed. Check the UTF-8 input.");
             return 1;
+        }
+
+        return TryWriteOutput(options.OutputPath, output, result, error) ? 0 : 1;
+    }
+
+    private static int RunInspect(
+        CliOptions options, TextReader input, TextWriter output, TextWriter error)
+    {
+        if (!TryReadInput(options.InputPath, input, error,
+                "Inspect failed. Check the encrypted input.", out var encoded))
+            return 1;
+
+        try
+        {
+            var payload = Convert.FromBase64String(encoded);
+            var header = CipherHeader.Parse(payload);
+            var salt = payload.AsSpan(header.SaltOffset, CipherFormat.SaltSize);
+            var nonce = payload.AsSpan(
+                header.SaltOffset + CipherFormat.SaltSize, CipherFormat.NonceSize);
+            var saltHex = Convert.ToHexString(salt).ToLowerInvariant();
+            var nonceHex = Convert.ToHexString(nonce).ToLowerInvariant();
+            var ciphertextBytes = header.CiphertextLength(payload.Length);
+            var report = options.Json
+                ? JsonSerializer.Serialize(new
+                {
+                    version = header.Version,
+                    iterations = header.Iterations,
+                    salt = saltHex,
+                    nonce = nonceHex,
+                    ciphertextBytes,
+                }) + "\n"
+                : new StringBuilder()
+                    .Append("version: ").Append(header.Version).Append('\n')
+                    .Append("iterations: ").Append(header.Iterations).Append('\n')
+                    .Append("salt: ").Append(saltHex).Append('\n')
+                    .Append("nonce: ").Append(nonceHex).Append('\n')
+                    .Append("ciphertext-bytes: ").Append(ciphertextBytes).Append('\n')
+                    .ToString();
+            return TryWriteOutput(options.OutputPath, output, report, error) ? 0 : 1;
+        }
+        catch (Exception exception) when (exception is FormatException or ArgumentException)
+        {
+            error.WriteLine("Inspect failed. Check the encrypted input.");
+            return 1;
+        }
+    }
+
+    private static int RunVerify(
+        CliOptions options, string password, TextReader input, TextWriter output, TextWriter error)
+    {
+        if (!TryReadInput(options.InputPath, input, error,
+                "Verification failed. Check the password and encrypted input.", out var encoded))
+            return 1;
+
+        try
+        {
+            var version = TextCipher.Verify(encoded, password);
+            var report = options.Json
+                ? JsonSerializer.Serialize(new
+                {
+                    command = "verify",
+                    valid = true,
+                    version,
+                }) + "\n"
+                : "OK\n";
+            return TryWriteOutput(options.OutputPath, output, report, error) ? 0 : 1;
+        }
+        catch (Exception exception) when (
+            exception is CryptographicException or FormatException or ArgumentException)
+        {
+            error.WriteLine("Verification failed. Check the password and encrypted input.");
+            return 1;
+        }
+    }
+
+    private static bool TryReadInput(
+        string? inputPath, TextReader standardInput, TextWriter error,
+        string invalidTextMessage, out string text)
+    {
+        try
+        {
+            text = ReadInput(inputPath, standardInput);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"I/O error: cannot read input: {exception.Message}");
+            text = string.Empty;
+            return false;
+        }
+        catch (DecoderFallbackException)
+        {
+            error.WriteLine(invalidTextMessage);
+            text = string.Empty;
+            return false;
+        }
+    }
+
+    private static bool TryWriteOutput(
+        string? outputPath, TextWriter standardOutput, string text, TextWriter error)
+    {
+        try
+        {
+            WriteOutput(outputPath, standardOutput, text);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"I/O error: cannot write output: {exception.Message}");
+            return false;
         }
     }
 
@@ -197,8 +235,6 @@ internal static class Cli
         var bytes = File.ReadAllBytes(inputPath);
         return Utf8.GetString(StripUtf8Bom(bytes));
     }
-
-    internal const int WrapWidth = 76;
 
     private static string FormatEncrypted(string ciphertext, bool wrap)
     {
@@ -218,23 +254,6 @@ internal static class Cli
             builder.Append(value, index, Math.Min(WrapWidth, value.Length - index));
         }
         return builder.ToString();
-    }
-
-    internal static string ReadPassphraseFile(string path)
-    {
-        var text = Utf8.GetString(StripUtf8Bom(File.ReadAllBytes(path)));
-        if (text.EndsWith("\r\n", StringComparison.Ordinal))
-            return text[..^2];
-        if (text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal))
-            return text[..^1];
-        return text;
-    }
-
-    private static ReadOnlySpan<byte> StripUtf8Bom(byte[] bytes)
-    {
-        return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
-            ? bytes.AsSpan(3)
-            : bytes.AsSpan();
     }
 
     private static void WriteOutput(string? outputPath, TextWriter standardOutput, string text)
@@ -275,5 +294,22 @@ internal static class Cli
             }
             throw;
         }
+    }
+
+    internal static string ReadPassphraseFile(string path)
+    {
+        var text = Utf8.GetString(StripUtf8Bom(File.ReadAllBytes(path)));
+        if (text.EndsWith("\r\n", StringComparison.Ordinal))
+            return text[..^2];
+        if (text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal))
+            return text[..^1];
+        return text;
+    }
+
+    private static ReadOnlySpan<byte> StripUtf8Bom(byte[] bytes)
+    {
+        return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+            ? bytes.AsSpan(3)
+            : bytes.AsSpan();
     }
 }
