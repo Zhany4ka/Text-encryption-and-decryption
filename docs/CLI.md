@@ -61,10 +61,11 @@ must be valid UTF-8 and non-empty. `inspect` never reads any passphrase source.
   separated by `\n`.
 - `decrypt` writes the exact plaintext with no added newline, so round trips
   preserve trailing newlines.
-- `inspect` text output is five `key: value` lines: `version`, `iterations`,
-  `salt` (lowercase hex), `nonce` (lowercase hex), `ciphertext-bytes`. With
+- `inspect` text output is six `key: value` lines: `version`, `iterations`,
+  `salt` (lowercase hex), `nonce` (lowercase hex), `ciphertext-bytes` and
+  `payload-bytes` (the decoded payload size including header and tag). With
   `--json` the object has the same information as `version`, `iterations`,
-  `salt`, `nonce`, `ciphertextBytes`.
+  `salt`, `nonce`, `ciphertextBytes` and `payloadBytes`.
 - `verify` prints `OK` and a newline on success. With `--json` it prints
   `{"command":"verify","valid":true,"version":2}` (or `1` for legacy messages).
   On failure it prints nothing to standard output.
@@ -101,6 +102,7 @@ dotnet out/TextCipher.dll inspect --input notes.enc
 # salt: ...
 # nonce: ...
 # ciphertext-bytes: ...
+# payload-bytes: ...
 
 # Check a message without printing the plaintext.
 dotnet out/TextCipher.dll verify --input notes.enc

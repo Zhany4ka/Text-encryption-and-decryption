@@ -65,6 +65,7 @@ public sealed class InspectCommandTests : IDisposable
             $"salt: {salt}",
             $"nonce: {nonce}",
             "ciphertext-bytes: 5",
+            "payload-bytes: 54",
         }, Lines(result.Output));
         Assert.Equal(32, salt.Length);
         Assert.Equal(24, nonce.Length);
@@ -88,19 +89,29 @@ public sealed class InspectCommandTests : IDisposable
             $"salt: {new string('0', 32)}",
             $"nonce: {new string('0', 24)}",
             "ciphertext-bytes: 5",
+            "payload-bytes: 50",
         }, Lines(result.Output));
     }
 
     [Fact]
     public void InspectReportsZeroCiphertextBytesForEmptyPlaintext()
     {
-        var message = TextCipher.EncryptWithOptions(
-            string.Empty, Password, CipherFormat.Version2, 100_000);
+        var message = Convert.ToBase64String(TextCipher.BuildPayload(
+            ReadOnlySpan<byte>.Empty, Password, CipherFormat.Version2, 100_000,
+            new byte[CipherFormat.SaltSize], new byte[CipherFormat.NonceSize]));
 
         var result = Run(new[] { "inspect" }, message);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("ciphertext-bytes: 0", Lines(result.Output)[^1]);
+        Assert.Equal(new[]
+        {
+            "version: 2",
+            "iterations: 100000",
+            $"salt: {new string('0', 32)}",
+            $"nonce: {new string('0', 24)}",
+            "ciphertext-bytes: 0",
+            "payload-bytes: 49",
+        }, Lines(result.Output));
     }
 
     [Theory]
@@ -179,6 +190,7 @@ public sealed class InspectCommandTests : IDisposable
         Assert.Equal("000102030405060708090a0b0c0d0e0f", root.GetProperty("salt").GetString());
         Assert.Equal("101112131415161718191a1b", root.GetProperty("nonce").GetString());
         Assert.Equal(12, root.GetProperty("ciphertextBytes").GetInt32());
+        Assert.Equal(61, root.GetProperty("payloadBytes").GetInt32());
     }
 
     [Fact]
@@ -193,6 +205,7 @@ public sealed class InspectCommandTests : IDisposable
         Assert.Equal(1, document.RootElement.GetProperty("version").GetInt32());
         Assert.Equal(600_000, document.RootElement.GetProperty("iterations").GetInt32());
         Assert.Equal(5, document.RootElement.GetProperty("ciphertextBytes").GetInt32());
+        Assert.Equal(50, document.RootElement.GetProperty("payloadBytes").GetInt32());
     }
 
     [Fact]

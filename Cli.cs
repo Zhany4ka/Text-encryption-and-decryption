@@ -136,6 +136,7 @@ internal static class Cli
                     salt = saltHex,
                     nonce = nonceHex,
                     ciphertextBytes,
+                    payloadBytes = payload.Length,
                 }) + "\n"
                 : new StringBuilder()
                     .Append("version: ").Append(header.Version).Append('\n')
@@ -143,6 +144,7 @@ internal static class Cli
                     .Append("salt: ").Append(saltHex).Append('\n')
                     .Append("nonce: ").Append(nonceHex).Append('\n')
                     .Append("ciphertext-bytes: ").Append(ciphertextBytes).Append('\n')
+                    .Append("payload-bytes: ").Append(payload.Length).Append('\n')
                     .ToString();
             return TryWriteOutput(options.OutputPath, output, report, error) ? 0 : 1;
         }
