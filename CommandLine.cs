@@ -127,6 +127,8 @@ internal static class CommandLine
                         throw new UsageException("Option '--json' was specified more than once.");
                     options.Json = true;
                     break;
+                case "-h" or "--help":
+                    return new CliOptions { Command = Command.Help };
                 default:
                     throw new UsageException($"Unknown option '{args[index]}'.");
             }
