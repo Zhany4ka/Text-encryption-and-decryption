@@ -11,6 +11,7 @@ internal enum Command
     Help,
     Version,
     Inspect,
+    Verify,
 }
 
 internal sealed class CliOptions
@@ -34,6 +35,7 @@ internal static class CommandLine
         "  encrypt          Encrypt UTF-8 text read from standard input or --input.\n" +
         "  decrypt          Decrypt a Base64 message read from standard input or --input.\n" +
         "  inspect          Print the header of an encrypted message without the passphrase.\n" +
+        "  verify           Check that a message decrypts, without printing its plaintext.\n" +
         "  --help, -h       Show this help.\n" +
         "  --version        Show the program version.\n" +
         "\n" +
@@ -44,7 +46,7 @@ internal static class CommandLine
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
         "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
         "      --wrap         Wrap encrypted Base64 output at 76 characters (encrypt only).\n" +
-        "      --json         Emit the inspect report as JSON (inspect only).\n" +
+        "      --json         Emit a JSON report (inspect and verify only).\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
 
@@ -58,6 +60,7 @@ internal static class CommandLine
             "encrypt" => Command.Encrypt,
             "decrypt" => Command.Decrypt,
             "inspect" => Command.Inspect,
+            "verify" => Command.Verify,
             "--help" or "-h" or "help" => Command.Help,
             "--version" => Command.Version,
             _ => throw new UsageException($"Unknown command '{args[0]}'."),
@@ -128,7 +131,7 @@ internal static class CommandLine
                 throw new UsageException("Option '--wrap' is only supported by the encrypt command.");
         }
         if ((command is Command.Encrypt or Command.Decrypt) && options.Json)
-            throw new UsageException("Option '--json' is only supported by the inspect command.");
+            throw new UsageException("Option '--json' is only supported by the inspect and verify commands.");
         if (command == Command.Inspect)
         {
             if (formatSpecified)
@@ -139,6 +142,15 @@ internal static class CommandLine
                 throw new UsageException("Option '--password-file' is not supported by the inspect command.");
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is not supported by the inspect command.");
+        }
+        if (command == Command.Verify)
+        {
+            if (formatSpecified)
+                throw new UsageException("Option '--format' is not supported by the verify command.");
+            if (iterationsSpecified)
+                throw new UsageException("Option '--iterations' is not supported by the verify command.");
+            if (options.Wrap)
+                throw new UsageException("Option '--wrap' is not supported by the verify command.");
         }
         if (options.FormatVersion == CipherFormat.Version1 && iterationsSpecified)
             throw new UsageException("Option '--iterations' cannot be used with format version 1.");

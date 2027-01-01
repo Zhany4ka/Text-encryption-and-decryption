@@ -131,6 +131,36 @@ internal static class Cli
             }
         }
 
+        if (options.Command == Command.Verify)
+        {
+            try
+            {
+                var encoded = ReadInput(options.InputPath, input);
+                var version = TextCipher.Verify(encoded, password);
+                var report = options.Json
+                    ? JsonSerializer.Serialize(new
+                    {
+                        command = "verify",
+                        valid = true,
+                        version,
+                    }) + "\n"
+                    : "OK\n";
+                WriteOutput(options.OutputPath, output, report);
+                return 0;
+            }
+            catch (Exception exception) when (
+                exception is CryptographicException or FormatException or ArgumentException)
+            {
+                error.WriteLine("Verification failed. Check the password and encrypted input.");
+                return 1;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                error.WriteLine($"I/O error: {exception.Message}");
+                return 1;
+            }
+        }
+
         var decrypting = options.Command == Command.Decrypt;
         try
         {
