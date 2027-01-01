@@ -18,6 +18,7 @@ internal sealed class CliOptions
     internal string? InputPath { get; set; }
     internal string? OutputPath { get; set; }
     internal string? PasswordFile { get; set; }
+    internal bool Wrap { get; set; }
     internal byte FormatVersion { get; set; } = CipherFormat.CurrentVersion;
     internal int Iterations { get; set; } = CipherFormat.DefaultIterations;
 }
@@ -39,6 +40,7 @@ internal static class CommandLine
         "  -f, --format VER   Format version for encrypt: 1 or 2 (default: 2).\n" +
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
         "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
+        "      --wrap         Wrap encrypted Base64 output at 76 characters (encrypt only).\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
 
@@ -98,6 +100,9 @@ internal static class CommandLine
                         throw new UsageException("Option '--password-file' was specified more than once.");
                     options.PasswordFile = ReadOptionValue(args, ref index, "--password-file");
                     break;
+                case "--wrap":
+                    options.Wrap = true;
+                    break;
                 default:
                     throw new UsageException($"Unknown option '{args[index]}'.");
             }
@@ -109,6 +114,8 @@ internal static class CommandLine
                 throw new UsageException("Option '--format' is only supported by the encrypt command.");
             if (iterationsSpecified)
                 throw new UsageException("Option '--iterations' is only supported by the encrypt command.");
+            if (options.Wrap)
+                throw new UsageException("Option '--wrap' is only supported by the encrypt command.");
         }
         if (options.FormatVersion == CipherFormat.Version1 && iterationsSpecified)
             throw new UsageException("Option '--iterations' cannot be used with format version 1.");

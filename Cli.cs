@@ -87,8 +87,10 @@ internal static class Cli
             var text = ReadInput(options.InputPath, input);
             var result = decrypting
                 ? TextCipher.Decrypt(text, password)
-                : TextCipher.EncryptWithOptions(
-                    text, password, options.FormatVersion, options.Iterations) + Environment.NewLine;
+                : FormatEncrypted(
+                    TextCipher.EncryptWithOptions(
+                        text, password, options.FormatVersion, options.Iterations),
+                    options.Wrap);
             WriteOutput(options.OutputPath, output, result);
             return 0;
         }
@@ -114,6 +116,28 @@ internal static class Cli
 
         var bytes = File.ReadAllBytes(inputPath);
         return Utf8.GetString(bytes);
+    }
+
+    internal const int WrapWidth = 76;
+
+    private static string FormatEncrypted(string ciphertext, bool wrap)
+    {
+        return (wrap ? WrapBase64(ciphertext) : ciphertext) + Environment.NewLine;
+    }
+
+    private static string WrapBase64(string value)
+    {
+        if (value.Length <= WrapWidth)
+            return value;
+
+        var builder = new StringBuilder(value.Length + value.Length / WrapWidth + 1);
+        for (var index = 0; index < value.Length; index += WrapWidth)
+        {
+            if (index > 0)
+                builder.Append('\n');
+            builder.Append(value, index, Math.Min(WrapWidth, value.Length - index));
+        }
+        return builder.ToString();
     }
 
     internal static string ReadPassphraseFile(string path)
