@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Reflection;
 
 namespace ConsoleApplication;
@@ -16,6 +17,8 @@ internal sealed class CliOptions
     internal Command Command { get; init; }
     internal string? InputPath { get; set; }
     internal string? OutputPath { get; set; }
+    internal byte FormatVersion { get; set; } = CipherFormat.CurrentVersion;
+    internal int Iterations { get; set; } = CipherFormat.DefaultIterations;
 }
 
 internal static class CommandLine
@@ -32,6 +35,8 @@ internal static class CommandLine
         "Options:\n" +
         "  -i, --input PATH   Read text from PATH (\"-\" for standard input; default).\n" +
         "  -o, --output PATH  Write the result to PATH (\"-\" for standard output; default).\n" +
+        "  -f, --format VER   Format version for encrypt: 1 or 2 (default: 2).\n" +
+        "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
 
@@ -57,6 +62,8 @@ internal static class CommandLine
             return options;
         }
 
+        var formatSpecified = false;
+        var iterationsSpecified = false;
         for (var index = 1; index < args.Length; index++)
         {
             switch (args[index])
@@ -71,10 +78,33 @@ internal static class CommandLine
                         throw new UsageException("Option '--output' was specified more than once.");
                     options.OutputPath = ReadOptionValue(args, ref index, "--output");
                     break;
+                case "-f" or "--format":
+                    if (formatSpecified)
+                        throw new UsageException("Option '--format' was specified more than once.");
+                    formatSpecified = true;
+                    options.FormatVersion = ParseFormat(ReadOptionValue(args, ref index, "--format"));
+                    break;
+                case "--iterations":
+                    if (iterationsSpecified)
+                        throw new UsageException("Option '--iterations' was specified more than once.");
+                    iterationsSpecified = true;
+                    options.Iterations = ParseIterations(
+                        ReadOptionValue(args, ref index, "--iterations"));
+                    break;
                 default:
                     throw new UsageException($"Unknown option '{args[index]}'.");
             }
         }
+
+        if (command == Command.Decrypt)
+        {
+            if (formatSpecified)
+                throw new UsageException("Option '--format' is only supported by the encrypt command.");
+            if (iterationsSpecified)
+                throw new UsageException("Option '--iterations' is only supported by the encrypt command.");
+        }
+        if (options.FormatVersion == CipherFormat.Version1 && iterationsSpecified)
+            throw new UsageException("Option '--iterations' cannot be used with format version 1.");
 
         return options;
     }
@@ -85,6 +115,28 @@ internal static class CommandLine
             throw new UsageException($"Option '{optionName}' requires a value.");
         index++;
         return args[index];
+    }
+
+    private static byte ParseFormat(string value)
+    {
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "1" or "v1" => CipherFormat.Version1,
+            "2" or "v2" => CipherFormat.Version2,
+            _ => throw new UsageException($"Unsupported format '{value}'; expected 1 or 2."),
+        };
+    }
+
+    private static int ParseIterations(string value)
+    {
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                out var iterations))
+            throw new UsageException(
+                $"Option '--iterations' requires an integer value, got '{value}'.");
+        if (iterations < CipherFormat.MinIterations || iterations > CipherFormat.MaxIterations)
+            throw new UsageException(
+                $"Option '--iterations' must be between {CipherFormat.MinIterations} and {CipherFormat.MaxIterations}.");
+        return iterations;
     }
 
     /// <summary>Version of the entry assembly without build metadata.</summary>

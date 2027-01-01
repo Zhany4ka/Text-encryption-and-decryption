@@ -60,7 +60,8 @@ internal static class Cli
             var text = ReadInput(options.InputPath, input);
             var result = decrypting
                 ? TextCipher.Decrypt(text, password)
-                : TextCipher.Encrypt(text, password) + Environment.NewLine;
+                : TextCipher.EncryptWithOptions(
+                    text, password, options.FormatVersion, options.Iterations) + Environment.NewLine;
             WriteOutput(options.OutputPath, output, result);
             return 0;
         }
