@@ -194,5 +194,30 @@ public sealed class CliPasswordFileTests : IDisposable
     public void HelpMentionsThePasswordFileOption()
     {
         Assert.Contains("--password-file", CommandLine.Usage, StringComparison.Ordinal);
+        Assert.Contains("-p, --password-file", CommandLine.Usage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShortPasswordFileOptionWorks()
+    {
+        var passFile = WritePasswordFile(Password + "\n");
+
+        var encrypted = Run(new[] { "encrypt", "-p", passFile }, "secret");
+        var decrypted = Run(new[] { "decrypt", "-p", passFile }, encrypted.Output);
+
+        Assert.Equal(0, encrypted.ExitCode);
+        Assert.Equal("secret", decrypted.Output);
+        Assert.Equal("", decrypted.Error);
+    }
+
+    [Fact]
+    public void ShortPasswordFileOptionCanBeDuplicatedWithLongOption()
+    {
+        var passFile = WritePasswordFile(Password);
+
+        var result = Run(new[] { "encrypt", "-p", passFile, "--password-file", passFile }, "data");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--password-file", result.Error, StringComparison.Ordinal);
     }
 }

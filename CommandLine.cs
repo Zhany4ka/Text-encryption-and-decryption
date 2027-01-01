@@ -45,7 +45,7 @@ internal static class CommandLine
         "  -o, --output PATH  Write the result to PATH (\"-\" for standard output; default).\n" +
         "  -f, --format VER   Format version for encrypt: 1 or 2 (default: 2).\n" +
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
-        "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
+        "  -p, --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
         "      --wrap         Wrap encrypted Base64 output at 76 characters (encrypt only).\n" +
         "      --wrap-width N Wrap width for --wrap, 16-128 (default: 76; requires --wrap).\n" +
         "      --json         Emit a JSON report (inspect and verify only).\n" +
@@ -106,7 +106,7 @@ internal static class CommandLine
                     options.Iterations = ParseIterations(
                         ReadOptionValue(args, ref index, "--iterations"));
                     break;
-                case "--password-file":
+                case "-p" or "--password-file":
                     if (options.PasswordFile is not null)
                         throw new UsageException("Option '--password-file' was specified more than once.");
                     options.PasswordFile = ReadOptionValue(args, ref index, "--password-file");
