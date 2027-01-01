@@ -1,84 +1,34 @@
 using System;
-
-using System.IO;
-
 using System.Security.Cryptography;
 
-namespace ConsoleApplication
+namespace ConsoleApplication;
 
+static partial class TextCipher
 {
-
-    class Program
-
+    public static string Decrypt(string input, string password)
     {
+        var payload = Convert.FromBase64String(input);
+        if (payload.Length < HeaderSize + TagSize || payload[0] != Version)
+            throw new FormatException("Unsupported encrypted message.");
 
-        static void Main(string[] args)
+        var header = payload.AsSpan(0, HeaderSize);
+        var salt = header.Slice(1, SaltSize);
+        var nonce = header.Slice(1 + SaltSize, NonceSize);
+        var tag = payload.AsSpan(HeaderSize, TagSize);
+        var ciphertext = payload.AsSpan(HeaderSize + TagSize);
+        var plaintext = new byte[ciphertext.Length];
+        var key = DeriveKey(password, salt);
 
+        try
         {
-
-            string cipherText = "KpO+pY+o04v4e4V7z8M1wI2Q+L1vUqW6c8P6oC9YU5k=";
-
-            string password = "mypassword";
-
-            byte[] cipherTextBytes = Convert.FromBase64String(cipherText);
-
-            
-
-            byte[] salt = new byte[16];
-
-            using (var rng = new RNGCryptoServiceProvider())
-
-            {
-
-                rng.GetBytes(salt);
-
-            }
-
-            
-
-            var pbkdf2 = new Rfc2898DeriveBytes(password, salt, 10000);
-
-            byte[] key = pbkdf2.GetBytes(32);
-
-            
-
-            using (var aes = new RijndaelManaged())
-
-            {
-
-                aes.Key = key;
-
-                aes.IV = pbkdf2.GetBytes(16);
-
-                // Decrypt the message
-
-                using (var memoryStream = new MemoryStream(cipherTextBytes))
-
-                {
-
-                    using (var cryptoStream = new CryptoStream(memoryStream, aes.CreateDecryptor(), CryptoStreamMode.Read))
-
-                    {
-
-                        using (var streamReader = new StreamReader(cryptoStream))
-
-                        {
-
-                            string plainText = streamReader.ReadToEnd();
-
-                            Console.WriteLine("Plain text: {0}", plainText);
-
-                        }
-
-                    }
-
-                }
-
-            }
-
+            using var aes = new AesGcm(key, TagSize);
+            aes.Decrypt(nonce, ciphertext, tag, plaintext, header);
+            return Utf8.GetString(plaintext);
         }
-
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
     }
-
 }
-
