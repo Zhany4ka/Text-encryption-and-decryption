@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+
 namespace ConsoleApplication.Tests;
 
 public sealed class CliFileTests : IDisposable
@@ -217,5 +220,65 @@ public sealed class CliFileTests : IDisposable
 
         Assert.Equal(0, Run(new[] { "decrypt", "-i", path, "-o", path }).ExitCode);
         Assert.Equal("HELLO WORLD", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void FullFeatureRoundTripCombinesFilesPassphraseWrappingInspectAndVerify()
+    {
+        const string original = "Привет, мир! 🌍\nLine two\n";
+        var source = PathFor("plain.txt");
+        var passFile = PathFor("pass.txt");
+        var encrypted = PathFor("message.enc");
+        var restored = PathFor("restored.txt");
+        File.WriteAllText(source, original);
+        File.WriteAllText(passFile, Password + "\n");
+
+        var encrypt = Run(new[]
+        {
+            "encrypt", "--input", source, "--output", encrypted, "--format", "2",
+            "--iterations", "100000", "--wrap", "--wrap-width", "40", "--password-file", passFile,
+        });
+
+        Assert.Equal(0, encrypt.ExitCode);
+        Assert.Equal("", encrypt.Output);
+        Assert.Equal("", encrypt.Error);
+        var lines = File.ReadAllText(encrypted).TrimEnd('\r', '\n').Split('\n');
+        Assert.True(lines.Length > 1);
+        Assert.All(lines[..^1], line => Assert.Equal(40, line.Length));
+
+        var inspect = Run(new[] { "inspect", "--input", encrypted, "--json" });
+
+        Assert.Equal(0, inspect.ExitCode);
+        Assert.Equal("", inspect.Error);
+        using (var document = JsonDocument.Parse(inspect.Output))
+        {
+            var root = document.RootElement;
+            Assert.Equal(2, root.GetProperty("version").GetInt32());
+            Assert.Equal(100_000, root.GetProperty("iterations").GetInt32());
+            Assert.Equal(33 + 16 + Encoding.UTF8.GetByteCount(original),
+                root.GetProperty("payloadBytes").GetInt32());
+            Assert.Equal(Encoding.UTF8.GetByteCount(original),
+                root.GetProperty("ciphertextBytes").GetInt32());
+        }
+
+        var verify = Run(new[] { "verify", "--input", encrypted, "--json", "--password-file", passFile });
+
+        Assert.Equal(0, verify.ExitCode);
+        Assert.Equal("", verify.Error);
+        using (var document = JsonDocument.Parse(verify.Output))
+        {
+            Assert.True(document.RootElement.GetProperty("valid").GetBoolean());
+            Assert.Equal(2, document.RootElement.GetProperty("version").GetInt32());
+        }
+
+        var decrypt = Run(new[]
+        {
+            "decrypt", "--input", encrypted, "--output", restored, "--password-file", passFile,
+        });
+
+        Assert.Equal(0, decrypt.ExitCode);
+        Assert.Equal("", decrypt.Output);
+        Assert.Equal("", decrypt.Error);
+        Assert.Equal(original, File.ReadAllText(restored));
     }
 }
