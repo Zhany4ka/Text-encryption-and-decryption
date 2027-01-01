@@ -1,16 +1,20 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace ConsoleApplication;
 
 /// <summary>
 /// The command workflow with injectable streams so that every exit path can be
-/// exercised by tests without spawning a process.
+/// exercised by tests without spawning a process. File options are resolved
+/// against the current directory; "-" means standard input or output.
 /// </summary>
 internal static class Cli
 {
     internal const string PasswordVariable = "TEXT_CIPHER_PASSWORD";
+
+    private static readonly UTF8Encoding Utf8 = new(false, true);
 
     internal static int Run(
         string[] args,
@@ -19,10 +23,10 @@ internal static class Cli
         TextWriter error,
         Func<string, string?> getEnvironmentVariable)
     {
-        Command command;
+        CliOptions options;
         try
         {
-            command = CommandLine.ParseCommand(args);
+            options = CommandLine.Parse(args);
         }
         catch (UsageException exception)
         {
@@ -31,13 +35,13 @@ internal static class Cli
             return 2;
         }
 
-        if (command == Command.Help)
+        if (options.Command == Command.Help)
         {
             output.WriteLine(CommandLine.Usage);
             return 0;
         }
 
-        if (command == Command.Version)
+        if (options.Command == Command.Version)
         {
             output.WriteLine($"TextCipher {CommandLine.Version}");
             return 0;
@@ -50,22 +54,77 @@ internal static class Cli
             return 2;
         }
 
+        var decrypting = options.Command == Command.Decrypt;
         try
         {
-            var text = input.ReadToEnd();
-            if (command == Command.Encrypt)
-                output.WriteLine(TextCipher.Encrypt(text, password));
-            else
-                output.Write(TextCipher.Decrypt(text, password));
+            var text = ReadInput(options.InputPath, input);
+            var result = decrypting
+                ? TextCipher.Decrypt(text, password)
+                : TextCipher.Encrypt(text, password) + Environment.NewLine;
+            WriteOutput(options.OutputPath, output, result);
             return 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"I/O error: {exception.Message}");
+            return 1;
         }
         catch (Exception exception) when (
             exception is CryptographicException or FormatException or ArgumentException)
         {
-            error.WriteLine(command == Command.Decrypt
+            error.WriteLine(decrypting
                 ? "Decryption failed. Check the password and encrypted input."
                 : "Encryption failed. Check the UTF-8 input.");
             return 1;
+        }
+    }
+
+    private static string ReadInput(string? inputPath, TextReader standardInput)
+    {
+        if (inputPath is null || inputPath == "-")
+            return standardInput.ReadToEnd();
+
+        var bytes = File.ReadAllBytes(inputPath);
+        return Utf8.GetString(bytes);
+    }
+
+    private static void WriteOutput(string? outputPath, TextWriter standardOutput, string text)
+    {
+        if (outputPath is null || outputPath == "-")
+        {
+            standardOutput.Write(text);
+            standardOutput.Flush();
+            return;
+        }
+
+        WriteFileAtomically(outputPath, text);
+    }
+
+    private static void WriteFileAtomically(string outputPath, string text)
+    {
+        var fullPath = Path.GetFullPath(outputPath);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (string.IsNullOrEmpty(directory))
+            directory = Directory.GetCurrentDirectory();
+        var temporaryPath = Path.Combine(
+            directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temporaryPath, text, new UTF8Encoding(false));
+            File.Move(temporaryPath, fullPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+            catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
+            {
+                // The original failure is more important than a failed cleanup.
+            }
+            throw;
         }
     }
 }
