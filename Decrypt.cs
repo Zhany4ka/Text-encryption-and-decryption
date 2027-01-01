@@ -7,6 +7,8 @@ static partial class TextCipher
 {
     public static string Decrypt(string input, string password)
     {
+        ValidateInput(input);
+        ValidatePassword(password);
         var plaintext = DecryptToBytes(input, password, out _);
         try
         {
@@ -24,6 +26,8 @@ static partial class TextCipher
     /// </summary>
     internal static byte Verify(string input, string password)
     {
+        ValidateInput(input);
+        ValidatePassword(password);
         var plaintext = DecryptToBytes(input, password, out var header);
         try
         {

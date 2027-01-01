@@ -15,6 +15,18 @@ static partial class TextCipher
             HashAlgorithmName.SHA256, CipherFormat.KeySize);
     }
 
+    private static void ValidateInput(string input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+    }
+
+    private static void ValidatePassword(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        if (password.Length == 0)
+            throw new ArgumentException("Passphrase must not be empty.", nameof(password));
+    }
+
     public static string Encrypt(string input, string password)
     {
         return EncryptWithOptions(input, password,
@@ -29,6 +41,8 @@ static partial class TextCipher
     internal static string EncryptWithOptions(string input, string password,
         byte version, int iterations)
     {
+        ValidateInput(input);
+        ValidatePassword(password);
         ValidateVersionAndIterations(version, iterations);
         var plaintext = Utf8.GetBytes(input);
         Span<byte> salt = stackalloc byte[CipherFormat.SaltSize];
@@ -53,6 +67,8 @@ static partial class TextCipher
     internal static string EncryptWithParameters(string input, string password,
         ReadOnlySpan<byte> salt, ReadOnlySpan<byte> nonce)
     {
+        ValidateInput(input);
+        ValidatePassword(password);
         var plaintext = Utf8.GetBytes(input);
         try
         {
@@ -75,6 +91,7 @@ static partial class TextCipher
     internal static byte[] BuildPayload(ReadOnlySpan<byte> plaintext, string password,
         byte version, int iterations, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> nonce)
     {
+        ValidatePassword(password);
         ValidateVersionAndIterations(version, iterations);
         if (salt.Length != CipherFormat.SaltSize)
             throw new ArgumentException("Salt must be 16 bytes long.", nameof(salt));
