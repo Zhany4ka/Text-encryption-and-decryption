@@ -66,4 +66,51 @@ public class PayloadValidationTests
         Assert.ThrowsAny<CryptographicException>(
             () => TextCipher.Decrypt(Convert.ToBase64String(payload), Password));
     }
+
+    [Fact]
+    public void WhitespaceInsideBase64IsIgnored()
+    {
+        const string original = "Hello, world!";
+        var encrypted = TextCipher.EncryptWithOptions(
+            original, Password, CipherFormat.Version2, 100_000);
+        var builder = new System.Text.StringBuilder();
+        for (var index = 0; index < encrypted.Length; index++)
+        {
+            if (index > 0 && index % 10 == 0)
+                builder.Append(index % 20 == 0 ? "\n" : " \t");
+            builder.Append(encrypted[index]);
+        }
+
+        Assert.Equal(original, TextCipher.Decrypt(builder.ToString(), Password));
+    }
+
+    [Fact]
+    public void LeadingAndTrailingWhitespaceIsIgnored()
+    {
+        const string original = "Hello, world!";
+        var encrypted = TextCipher.EncryptWithOptions(
+            original, Password, CipherFormat.Version2, 100_000);
+
+        Assert.Equal(original, TextCipher.Decrypt(" \n\t" + encrypted + "\r\n ", Password));
+    }
+
+    [Fact]
+    public void Base64WithoutRequiredPaddingIsRejected()
+    {
+        var encrypted = TextCipher.EncryptWithOptions("", Password, CipherFormat.Version2, 100_000);
+        Assert.EndsWith("==", encrypted, StringComparison.Ordinal);
+
+        var unpadded = encrypted.TrimEnd('=');
+
+        Assert.Throws<FormatException>(() => TextCipher.Decrypt(unpadded, Password));
+    }
+
+    [Fact]
+    public void NonBase64CharactersAreRejected()
+    {
+        var encrypted = TextCipher.EncryptWithOptions("Hi", Password, CipherFormat.Version2, 100_000);
+        var broken = "!" + encrypted[1..];
+
+        Assert.Throws<FormatException>(() => TextCipher.Decrypt(broken, Password));
+    }
 }
