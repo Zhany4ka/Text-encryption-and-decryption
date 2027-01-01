@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -8,9 +9,15 @@ static class Program
 {
     static int Main(string[] args)
     {
-        if (args.Length != 1 || (args[0] != "encrypt" && args[0] != "decrypt"))
+        Command command;
+        try
         {
-            Console.Error.WriteLine("Usage: dotnet run -- encrypt|decrypt");
+            command = CommandLine.ParseCommand(args);
+        }
+        catch (UsageException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            Console.Error.WriteLine(CommandLine.Usage);
             return 2;
         }
 
@@ -21,13 +28,20 @@ static class Program
             return 2;
         }
 
-        Console.InputEncoding = new UTF8Encoding(false, true);
-        Console.OutputEncoding = new UTF8Encoding(false);
+        try
+        {
+            Console.InputEncoding = new UTF8Encoding(false, true);
+            Console.OutputEncoding = new UTF8Encoding(false);
+        }
+        catch (IOException)
+        {
+            // No console is attached; redirected streams are still usable.
+        }
 
         try
         {
             var input = Console.In.ReadToEnd();
-            if (args[0] == "encrypt")
+            if (command == Command.Encrypt)
                 Console.WriteLine(TextCipher.Encrypt(input, password));
             else
                 Console.Write(TextCipher.Decrypt(input, password));
@@ -36,7 +50,7 @@ static class Program
         catch (Exception error) when (
             error is CryptographicException or FormatException or ArgumentException)
         {
-            Console.Error.WriteLine(args[0] == "decrypt"
+            Console.Error.WriteLine(command == Command.Decrypt
                 ? "Decryption failed. Check the password and encrypted input."
                 : "Encryption failed. Check the UTF-8 input.");
             return 1;
