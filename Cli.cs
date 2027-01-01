@@ -15,6 +15,8 @@ internal static class Cli
 {
     internal const string PasswordVariable = "TEXT_CIPHER_PASSWORD";
     internal const int WrapWidth = 76;
+    internal const int MinWrapWidth = 16;
+    internal const int MaxWrapWidth = 128;
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
@@ -105,7 +107,7 @@ internal static class Cli
                 : FormatEncrypted(
                     TextCipher.EncryptWithOptions(
                         text, password, options.FormatVersion, options.Iterations),
-                    options.Wrap);
+                    options.Wrap, options.WrapWidth);
         }
         catch (Exception exception) when (
             exception is CryptographicException or FormatException or ArgumentException)
@@ -236,22 +238,22 @@ internal static class Cli
         return Utf8.GetString(StripUtf8Bom(bytes));
     }
 
-    private static string FormatEncrypted(string ciphertext, bool wrap)
+    private static string FormatEncrypted(string ciphertext, bool wrap, int wrapWidth)
     {
-        return (wrap ? WrapBase64(ciphertext) : ciphertext) + Environment.NewLine;
+        return (wrap ? WrapBase64(ciphertext, wrapWidth) : ciphertext) + Environment.NewLine;
     }
 
-    private static string WrapBase64(string value)
+    private static string WrapBase64(string value, int width)
     {
-        if (value.Length <= WrapWidth)
+        if (value.Length <= width)
             return value;
 
-        var builder = new StringBuilder(value.Length + value.Length / WrapWidth + 1);
-        for (var index = 0; index < value.Length; index += WrapWidth)
+        var builder = new StringBuilder(value.Length + value.Length / width + 1);
+        for (var index = 0; index < value.Length; index += width)
         {
             if (index > 0)
                 builder.Append('\n');
-            builder.Append(value, index, Math.Min(WrapWidth, value.Length - index));
+            builder.Append(value, index, Math.Min(width, value.Length - index));
         }
         return builder.ToString();
     }

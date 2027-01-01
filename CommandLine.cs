@@ -21,6 +21,7 @@ internal sealed class CliOptions
     internal string? OutputPath { get; set; }
     internal string? PasswordFile { get; set; }
     internal bool Wrap { get; set; }
+    internal int WrapWidth { get; set; } = Cli.WrapWidth;
     internal bool Json { get; set; }
     internal byte FormatVersion { get; set; } = CipherFormat.CurrentVersion;
     internal int Iterations { get; set; } = CipherFormat.DefaultIterations;
@@ -46,6 +47,7 @@ internal static class CommandLine
         "      --iterations N PBKDF2 iterations for format 2, 100000-10000000 (default: 600000).\n" +
         "      --password-file PATH  Read the passphrase from PATH instead of TEXT_CIPHER_PASSWORD.\n" +
         "      --wrap         Wrap encrypted Base64 output at 76 characters (encrypt only).\n" +
+        "      --wrap-width N Wrap width for --wrap, 16-128 (default: 76; requires --wrap).\n" +
         "      --json         Emit a JSON report (inspect and verify only).\n" +
         "\n" +
         "Set TEXT_CIPHER_PASSWORD to the passphrase before running encrypt or decrypt.";
@@ -76,6 +78,7 @@ internal static class CommandLine
 
         var formatSpecified = false;
         var iterationsSpecified = false;
+        var wrapWidthSpecified = false;
         for (var index = 1; index < args.Length; index++)
         {
             switch (args[index])
@@ -111,6 +114,13 @@ internal static class CommandLine
                 case "--wrap":
                     options.Wrap = true;
                     break;
+                case "--wrap-width":
+                    if (wrapWidthSpecified)
+                        throw new UsageException("Option '--wrap-width' was specified more than once.");
+                    wrapWidthSpecified = true;
+                    options.WrapWidth = ParseWrapWidth(
+                        ReadOptionValue(args, ref index, "--wrap-width"));
+                    break;
                 case "--json":
                     if (options.Json)
                         throw new UsageException("Option '--json' was specified more than once.");
@@ -129,6 +139,8 @@ internal static class CommandLine
                 throw new UsageException("Option '--iterations' is only supported by the encrypt command.");
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is only supported by the encrypt command.");
+            if (wrapWidthSpecified)
+                throw new UsageException("Option '--wrap-width' is only supported by the encrypt command.");
         }
         if ((command is Command.Encrypt or Command.Decrypt) && options.Json)
             throw new UsageException("Option '--json' is only supported by the inspect and verify commands.");
@@ -142,6 +154,8 @@ internal static class CommandLine
                 throw new UsageException("Option '--password-file' is not supported by the inspect command.");
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is not supported by the inspect command.");
+            if (wrapWidthSpecified)
+                throw new UsageException("Option '--wrap-width' is not supported by the inspect command.");
         }
         if (command == Command.Verify)
         {
@@ -151,9 +165,13 @@ internal static class CommandLine
                 throw new UsageException("Option '--iterations' is not supported by the verify command.");
             if (options.Wrap)
                 throw new UsageException("Option '--wrap' is not supported by the verify command.");
+            if (wrapWidthSpecified)
+                throw new UsageException("Option '--wrap-width' is not supported by the verify command.");
         }
         if (options.FormatVersion == CipherFormat.Version1 && iterationsSpecified)
             throw new UsageException("Option '--iterations' cannot be used with format version 1.");
+        if (wrapWidthSpecified && !options.Wrap)
+            throw new UsageException("Option '--wrap-width' requires --wrap.");
 
         return options;
     }
@@ -186,6 +204,18 @@ internal static class CommandLine
             throw new UsageException(
                 $"Option '--iterations' must be between {CipherFormat.MinIterations} and {CipherFormat.MaxIterations}.");
         return iterations;
+    }
+
+    private static int ParseWrapWidth(string value)
+    {
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                out var width))
+            throw new UsageException(
+                $"Option '--wrap-width' requires an integer value, got '{value}'.");
+        if (width < Cli.MinWrapWidth || width > Cli.MaxWrapWidth)
+            throw new UsageException(
+                $"Option '--wrap-width' must be between {Cli.MinWrapWidth} and {Cli.MaxWrapWidth}.");
+        return width;
     }
 
     /// <summary>Version of the entry assembly without build metadata.</summary>
