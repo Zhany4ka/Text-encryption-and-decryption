@@ -195,7 +195,7 @@ internal static class Cli
             return standardInput.ReadToEnd();
 
         var bytes = File.ReadAllBytes(inputPath);
-        return Utf8.GetString(bytes);
+        return Utf8.GetString(StripUtf8Bom(bytes));
     }
 
     internal const int WrapWidth = 76;
@@ -222,12 +222,19 @@ internal static class Cli
 
     internal static string ReadPassphraseFile(string path)
     {
-        var text = Utf8.GetString(File.ReadAllBytes(path));
+        var text = Utf8.GetString(StripUtf8Bom(File.ReadAllBytes(path)));
         if (text.EndsWith("\r\n", StringComparison.Ordinal))
             return text[..^2];
         if (text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal))
             return text[..^1];
         return text;
+    }
+
+    private static ReadOnlySpan<byte> StripUtf8Bom(byte[] bytes)
+    {
+        return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+            ? bytes.AsSpan(3)
+            : bytes.AsSpan();
     }
 
     private static void WriteOutput(string? outputPath, TextWriter standardOutput, string text)
