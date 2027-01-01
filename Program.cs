@@ -21,6 +21,18 @@ static class Program
             return 2;
         }
 
+        if (command == Command.Help)
+        {
+            Console.Out.WriteLine(CommandLine.Usage);
+            return 0;
+        }
+
+        if (command == Command.Version)
+        {
+            Console.Out.WriteLine($"TextCipher {CommandLine.Version}");
+            return 0;
+        }
+
         var password = Environment.GetEnvironmentVariable("TEXT_CIPHER_PASSWORD");
         if (string.IsNullOrEmpty(password))
         {

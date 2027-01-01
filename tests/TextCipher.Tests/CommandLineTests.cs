@@ -14,6 +14,21 @@ public class CommandLineTests
         Assert.Equal(Command.Decrypt, CommandLine.ParseCommand(new[] { "decrypt" }));
     }
 
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    [InlineData("help")]
+    public void ParsesHelpAliases(string argument)
+    {
+        Assert.Equal(Command.Help, CommandLine.ParseCommand(new[] { argument }));
+    }
+
+    [Fact]
+    public void ParsesTheVersionOption()
+    {
+        Assert.Equal(Command.Version, CommandLine.ParseCommand(new[] { "--version" }));
+    }
+
     [Fact]
     public void MissingCommandIsAUsageError()
     {
@@ -44,6 +59,14 @@ public class CommandLineTests
     {
         Assert.Contains("encrypt", CommandLine.Usage, StringComparison.Ordinal);
         Assert.Contains("decrypt", CommandLine.Usage, StringComparison.Ordinal);
+        Assert.Contains("--help", CommandLine.Usage, StringComparison.Ordinal);
+        Assert.Contains("--version", CommandLine.Usage, StringComparison.Ordinal);
         Assert.Contains("TEXT_CIPHER_PASSWORD", CommandLine.Usage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VersionIsASemanticVersionWithoutBuildMetadata()
+    {
+        Assert.Matches(@"^\d+\.\d+\.\d+$", CommandLine.Version);
     }
 }
