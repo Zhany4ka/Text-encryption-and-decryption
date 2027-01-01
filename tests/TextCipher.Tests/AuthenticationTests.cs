@@ -29,7 +29,7 @@ public class AuthenticationTests
     public void FlippingAnAuthenticationTagBitIsRejected()
     {
         var payload = Convert.FromBase64String(TextCipher.Encrypt("top secret", Password));
-        payload[CipherFormat.HeaderSize] ^= 0x80;
+        payload[CipherFormat.Version2HeaderSize] ^= 0x80;
 
         Assert.ThrowsAny<CryptographicException>(
             () => TextCipher.Decrypt(Convert.ToBase64String(payload), Password));
@@ -39,7 +39,7 @@ public class AuthenticationTests
     public void FlippingATagBitOnAnEmptyPlaintextIsRejected()
     {
         var payload = Convert.FromBase64String(TextCipher.Encrypt(string.Empty, Password));
-        payload[CipherFormat.HeaderSize + CipherFormat.TagSize - 1] ^= 0x01;
+        payload[CipherFormat.Version2HeaderSize + CipherFormat.TagSize - 1] ^= 0x01;
 
         Assert.ThrowsAny<CryptographicException>(
             () => TextCipher.Decrypt(Convert.ToBase64String(payload), Password));

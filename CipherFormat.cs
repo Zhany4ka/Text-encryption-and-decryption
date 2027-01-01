@@ -10,7 +10,7 @@ internal static class CipherFormat
     internal const byte Version2 = 2;
 
     /// <summary>Version used for new encryptions.</summary>
-    internal const byte CurrentVersion = Version1;
+    internal const byte CurrentVersion = Version2;
 
     internal const int SaltSize = 16;
     internal const int NonceSize = 12;
